@@ -1,0 +1,73 @@
+﻿@page "/"
+@using Microsoft.AspNetCore.SignalR.Client
+@rendermode InteractiveServer
+@inject HttpClient HttpClient
+
+<h3>Чат</h3>
+
+<div>
+    <input @bind="UserId" placeholder="Введите ID" />
+    <button @onclick="Authorize">Авторизоваться</button>
+</div>
+
+<div>
+    <input @bind="TargetId" placeholder="Введите ID Собеседника" />
+</div>
+
+<br />
+
+<div>
+    <input @bind="MessageText" placeholder="Введите сообщение" />
+    <button @onclick="SendMessage">Отправить</button>
+</div>
+
+<hr />
+
+<ul>
+    @foreach (var msg in Messages)
+    {
+        <li>@msg</li>
+    }
+</ul>
+
+@code
+{
+    private HubConnection? _connection;
+    public int UserId { get; set; }
+    public int TargetId { get; set; }
+    public string MessageText { get; set; }
+    public List<string> Messages { get; set; } = new();
+
+    private async Task Authorize()
+    {
+        _connection = new HubConnectionBuilder()
+            .WithUrl($"http://localhost:7777/chat?userId={UserId}")
+            .Build();
+
+        _connection.On<string>("NewMessage", NewMessage);
+
+        await _connection.StartAsync();
+
+        Console.WriteLine(_connection.State);
+    }
+
+    private async Task SendMessage()
+    {
+        var response = await HttpClient.PostAsJsonAsync("http://localhost:7777/api/message", new QuerySendMessage(TargetId, MessageText));
+
+        if (response.IsSuccessStatusCode)
+        {
+            Messages.Add(MessageText);
+            InvokeAsync(StateHasChanged);
+        }
+    }
+
+    public record QuerySendMessage(int UserId, string Message);
+
+    public Task NewMessage(string message)
+    {
+        Messages.Add(message);
+        InvokeAsync(StateHasChanged);
+        return Task.CompletedTask;
+    }
+}
